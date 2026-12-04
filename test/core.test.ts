@@ -94,7 +94,7 @@ test('router: no key -> skipped; quota exhausted -> skipped; cache avoids second
   assert.ok(r.trace.some((t) => t.provider === 'tier' && t.status === 'skipped'));
   r = await enrich({ name: 'Jane Doe', domain: 'acme.com' }, { providers: [tier], store, env: { K: 'x' } });
   assert.equal(tier.calls, 1);
-  r = await enrich({ name: 'Jane Doe', domain: 'acme.com' }, { providers: [tier], store, env: { K: 'x' } });
+  r = await enrich({ name: 'Jane Doe', domain: 'acme.com' }, { providers: [tier], store, env: { K: 'x' }, fresh: true });
   assert.equal(tier.calls, 1); // quota is 0 now -> skipped, not called
   assert.ok(r.trace.some((t) => t.status === 'skipped' && t.note?.includes('quota')));
   const store2 = new Store(':memory:');
@@ -103,6 +103,26 @@ test('router: no key -> skipped; quota exhausted -> skipped; cache avoids second
   r = await enrich({ name: 'A B', domain: 'acme.com' }, { providers: [t2], store: store2 });
   assert.equal(t2.calls, 1);
   assert.equal(r.trace[0].status, 'cached');
+});
+
+test('router: repeat lookup is answered from the whole-lookup cache, no provider runs', async () => {
+  const store = new Store(':memory:');
+  // The second source depends on what the first found, so per-source cache keys vary; the lookup key does not.
+  const a = fake('a', 'free', async () => [{ field: 'twitter', value: 'https://x.com/janed', source: 'a', confidence: 0.9 }]);
+  const b = fake('b', 'free', async (q) => [{ field: 'bio', value: `bio of ${q.usernames?.join(',')}`, source: 'b', confidence: 0.8 }], (q) => Boolean(q.usernames?.length), { retryOnNewInputs: true });
+  const first = await enrich({ name: 'Jane Doe', domain: 'acme.com' }, { providers: [a, b], store });
+  const calls = a.calls + b.calls;
+  const t0 = performance.now();
+  const again = await enrich({ name: 'Jane Doe', domain: 'acme.com' }, { providers: [a, b], store });
+  assert.ok(performance.now() - t0 < 50);
+  assert.equal(a.calls + b.calls, calls);
+  assert.deepEqual(again.best, first.best);
+  assert.equal(again.trace.length, 1);
+  assert.equal(again.trace[0].status, 'cached');
+  // Adding a key changes the enabled sources, so the lookup runs again.
+  const tier = fake('tier', 'free-tier', async () => [], undefined, { keyEnv: 'K' });
+  await enrich({ name: 'Jane Doe', domain: 'acme.com' }, { providers: [a, b, tier], store, env: { K: 'x' }, want: ['email'] });
+  assert.equal(tier.calls, 1);
 });
 
 test('router: provider error is traced, not thrown', async () => {

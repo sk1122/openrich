@@ -315,10 +315,12 @@ Everything is stored in one local SQLite file (`node:sqlite`):
 
 | Table | Holds |
 |---|---|
-| `cache` | provider answers, keyed by provider and query |
+| `cache` | each provider's answers, plus whole lookups (row `lookup`) keyed on the original query and the enabled sources |
 | `quota` | calls used per provider per period |
 | `patterns` | learned email patterns per domain |
 | `domain_info` | MX and mail host per domain |
+
+A repeat lookup is answered from the `lookup` row without calling any source. Adding a key or changing the wanted fields runs a fresh lookup; `--fresh` forces one.
 
 The cache is never shared. A shared cache would turn this into a data broker.
 
@@ -329,7 +331,7 @@ The free stage is event-driven, not round-based. On a laptop:
 | | before | now |
 |---|---|---|
 | full lookup, cold | ~36 s | 5–8 s |
-| repeat lookup, cached | — | ~2.6 s |
+| repeat lookup, cached | ~2.6 s | **1 ms** (0.09 s for the whole command) |
 
 ## Layout
 
@@ -357,7 +359,7 @@ research/           the source review
 ## Develop
 
 ```bash
-npm test             # 103 tests, no network
+npm test             # 104 tests, no network
 npm run typecheck    # tsc --noEmit
 ```
 

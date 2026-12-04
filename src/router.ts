@@ -28,6 +28,9 @@ export interface RouterOptions {
   freeBudgetMs?: number;
 }
 
+/** Cache row id for whole-lookup results (provider rows use the provider id). */
+export const LOOKUP_CACHE = 'lookup';
+
 const DEFAULT_WANT: Field[] = ['email', 'title', 'company', 'linkedin'];
 
 function cacheKey(q: PersonQuery): string {
@@ -78,6 +81,22 @@ export async function enrich(input: PersonQuery, opts: RouterOptions = {}): Prom
   const ctx: ProviderContext = { fetch: opts.fetch ?? fetch, env, log: opts.log ?? (() => {}), store };
 
   const q = normalizeQuery(input);
+
+  // Whole-lookup cache: the same question with the same sources on answers from disk, in milliseconds.
+  // Keyed on the original query (not on inputs found mid-lookup), plus the enabled sources and settings,
+  // so adding a key or changing the wanted fields runs a fresh lookup.
+  const lookupKey = JSON.stringify([
+    cacheKey(q), opts.freeTier !== false, threshold, want,
+    all.filter((p) => isEnabled(p, env)).map((p) => p.id),
+  ]);
+  if (!opts.fresh) {
+    const t0 = Date.now();
+    const hit = store.getCache(LOOKUP_CACHE, lookupKey);
+    if (hit) {
+      return { query: q, ...merge(hit), trace: [{ provider: LOOKUP_CACHE, status: 'cached', ms: Date.now() - t0, note: `${hit.length} findings` }] };
+    }
+  }
+
   const findings: Finding[] = [];
   if (q.email) findings.push({ field: 'email', value: q.email, source: 'input', confidence: 0.5 });
   const trace: TraceEntry[] = [];
@@ -208,5 +227,6 @@ export async function enrich(input: PersonQuery, opts: RouterOptions = {}): Prom
       if (p) store.learnPattern(q.domain, p);
     }
   }
+  store.setCache(LOOKUP_CACHE, lookupKey, findings);
   return { query: normalizeQuery(input), ...merged, trace };
 }

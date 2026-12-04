@@ -110,7 +110,10 @@ async function main() {
   }
 }
 
-main().catch((e) => {
+main().then(() => {
+  // Exit as soon as the answer is printed; otherwise open keep-alive connections hold the process for seconds.
+  if (process.argv[2] !== 'serve') process.exit(0);
+}).catch((e) => {
   console.error(`error: ${e.message}`);
   process.exit(1);
 });
