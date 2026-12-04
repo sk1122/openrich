@@ -9,6 +9,7 @@ import { DEFAULT_PROVIDERS } from './providers/index.ts';
 import { Store } from './store.ts';
 import { mcpLogin } from './mcp/oauth.ts';
 import { McpClient } from './mcp/client.ts';
+import { serveStdio } from './mcp/server.ts';
 import { chmodSync, writeFileSync } from 'node:fs';
 
 /** Providers whose free plan works only through their MCP server: sign in once, token goes to .env. */
@@ -24,7 +25,8 @@ const HELP = `openrich: free-first people enrichment (one waterfall over 80+ fre
                 [--free-only] [--fresh] [--only github,pattern] [--json] [--verbose]
   openrich eval people.csv [--free-only] [--json]     # CSV columns: name, domain|company, email
   openrich providers                                  # what is enabled, quota left
-  openrich serve [--port 8787]                        # HTTP API on localhost
+  openrich serve [--port 8787]                        # HTTP API on localhost (POST /enrich, POST /mcp)
+  openrich mcp                                        # MCP server on stdio, for AI agents
   openrich login enrow                                # sign in to a provider's MCP server (free plan via MCP)
   openrich mcp-tools enrow                            # list that MCP server's tools
 
@@ -103,6 +105,8 @@ async function main() {
     if (!m || !process.env[m.env]) throw new Error('usage: openrich mcp-tools <provider> (run openrich login <provider> first)');
     const tools = await new McpClient(m.url, process.env[m.env]!).listTools();
     console.log(values.json ? JSON.stringify(tools, null, 2) : tools.map((t) => `${t.name}: ${(t.description ?? '').split('\n')[0]}`).join('\n'));
+  } else if (cmd === 'mcp') {
+    serveStdio();
   } else if (cmd === 'serve') {
     serve(Number(values.port ?? 8787));
   } else {
@@ -112,7 +116,7 @@ async function main() {
 
 main().then(() => {
   // Exit as soon as the answer is printed; otherwise open keep-alive connections hold the process for seconds.
-  if (process.argv[2] !== 'serve') process.exit(0);
+  if (!['serve', 'mcp'].includes(process.argv[2])) process.exit(0);
 }).catch((e) => {
   console.error(`error: ${e.message}`);
   process.exit(1);

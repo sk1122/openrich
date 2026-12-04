@@ -166,6 +166,20 @@ confidence = 1 − (1 − c₁)(1 − c₂)…(1 − cₙ)
 Two sources at 0.6 give 0.84. A confirmed email also teaches the domain's pattern (for example
 `{first}.{last}`), so the next person at that company gets a strong guess for free.
 
+### Right person, not a namesake
+
+Many people share a name, and copycat accounts copy a famous person's name, company, bio and website.
+So every source scores a profile match by its evidence:
+
+| Evidence | Confidence |
+|---|---|
+| **Linked**: the person's own site links to the account, or a confirmed account links to it | 0.9 |
+| **Claimed**: name and company both match, but only as text on the profile | 0.7 at most |
+| **Name only**, and it is the one profile with that name in the results | 0.5 |
+| Name only, with namesakes | dropped |
+
+A claimed match stays below the 0.8 "confident" line until a second, independent source agrees.
+
 ## Sources
 
 **80 sources**: 41 with no key, 23 free-tier finders, 16 free-tier verifiers.
@@ -253,7 +267,8 @@ node src/cli.ts person --email torvalds@linux-foundation.org
 node src/cli.ts person --github torvalds
 node src/cli.ts eval people.csv          # score against people whose email you know
 node src/cli.ts providers                # what is on, quota left
-node src/cli.ts serve --port 8787        # HTTP: POST /enrich {name, domain, ...}
+node src/cli.ts serve --port 8787        # HTTP: POST /enrich {name, domain, ...}, POST /mcp
+node src/cli.ts mcp                      # MCP server on stdio, for AI agents
 node src/cli.ts login enrow              # sign in to a provider's MCP server
 node src/cli.ts mcp-tools enrow          # list that server's tools
 ```
@@ -267,7 +282,28 @@ curl -s localhost:8787/enrich -H 'content-type: application/json' \
   -d '{"name":"Grace Hopper","company":"US Navy"}'
 ```
 
-## MCP servers as APIs
+## Use it from AI agents (MCP)
+
+openrich is an MCP server too, so Claude Code, Cursor, Claude Desktop or any agent can look people up.
+
+```bash
+claude mcp add openrich -- node /path/to/openrich/src/cli.ts mcp
+```
+
+Or for any client that takes a JSON config:
+
+```json
+{ "mcpServers": { "openrich": { "command": "node", "args": ["/path/to/openrich/src/cli.ts", "mcp"] } } }
+```
+
+| Tool | What it does |
+|---|---|
+| `enrich_person` | `{name, domain}` or `{email}` or `{github}` → each field with value, confidence and sources. `free_only: true` skips free-tier credits. |
+| `list_sources` | Every source, whether it is on, and the free quota left. |
+
+Remote agents can use the same tools over HTTP: `openrich serve`, then `POST http://127.0.0.1:8787/mcp`.
+
+## Calling MCP servers as APIs
 
 Some providers give their free plan only through an MCP server (Enrow is one). `src/mcp/` is a small MCP
 client: Streamable HTTP, JSON-RPC, OAuth with dynamic client registration and PKCE. A provider calls
@@ -341,21 +377,26 @@ src/
   router.ts         two-stage router, merge, quotas
   store.ts          SQLite cache
   env.ts            loads .env first
-  mcp/              MCP client + OAuth
+  mcp/              MCP server (for agents), MCP client + OAuth (for providers)
   providers/        one file per source group
     knowledge.ts research.ts devplatforms.ts social.ts registries.ts
     finders.ts verifiers.ts freetier.ts websearch.ts index.ts
   util/             http, names, matching
 test/               node:test, no network (mocked fetch)
+bench/              accuracy benchmark (Wikidata answer key)
 research/           the source review
 ```
 
 ## Develop
 
 ```bash
-npm test             # 104 tests, no network
+npm test             # 112 tests, no network
 npm run typecheck    # tsc --noEmit
+node bench/build.ts   # answer key: 60 people with GitHub/X/LinkedIn curated on Wikidata (hashed)
+node bench/run.ts     # grade the free sources against it (Wikidata itself is switched off)
 ```
+
+The benchmark uses no LLM. A run where sources hit rate limits is reported as invalid instead of scored.
 
 Adding a source: write a `Provider` (`id`, `kind`, `needs`, `run`) in the right file under
 `src/providers/`, add a test with a mocked fetch, and add it to `DEFAULT_PROVIDERS` in
