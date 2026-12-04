@@ -1,0 +1,23 @@
+{
+  "name": "openrich",
+  "version": "0.1.0",
+  "description": "Open-source, free-first people enrichment: 80+ free sources and free tiers behind one waterfall router",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "openrich": "./src/cli.ts"
+  },
+  "engines": {
+    "node": ">=23.6"
+  },
+  "scripts": {
+    "openrich": "node --disable-warning=ExperimentalWarning src/cli.ts",
+    "enrich": "node --disable-warning=ExperimentalWarning src/cli.ts",
+    "test": "node --test test/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0"
+  }
+}

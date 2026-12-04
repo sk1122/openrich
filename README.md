@@ -1,0 +1,343 @@
+<p align="center">
+  <img src="assets/logo.svg" width="168" alt="openrich logo: a green valley inside a rounded tile">
+</p>
+
+<h1 align="center">openrich</h1>
+
+<p align="center">
+  <b>Free-first people enrichment.</b> One waterfall over 80 sources.<br>
+  Give it a name and a company. Get back a work email, title, LinkedIn and profiles, each with a confidence score and the sources that agree.
+</p>
+
+<p align="center">
+  <img alt="sources" src="https://img.shields.io/badge/sources-80-2f7d4f">
+  <img alt="free" src="https://img.shields.io/badge/no--key%20sources-41-3c9a5f">
+  <img alt="deps" src="https://img.shields.io/badge/runtime%20deps-0-5aa870">
+  <img alt="node" src="https://img.shields.io/badge/node-%E2%89%A523.6-6fb37f">
+</p>
+
+---
+
+## Why
+
+Enrichment tools charge per lookup for data that is often public. openrich asks the free, open sources first
+(GitHub, ORCID, Wikidata, Bluesky, company registries and 36 more). It uses your own free-plan API keys only
+for the fields that are still missing, and it tracks each plan's quota so you never hit a paywall.
+
+- **Free first.** 41 sources need no key at all.
+- **Pay nothing.** 39 free-tier APIs are used one at a time, only when needed, within their free quota.
+- **Confidence, not guesses.** Every field says how sure it is and which sources agree.
+- **Local only.** Results are cached on your machine. Nothing is shared.
+- **Zero dependencies.** Node runs the TypeScript directly. No build step.
+
+## Quick start
+
+```bash
+git clone git@github.com:sk1122/openrich.git && cd openrich
+cp .env.example .env          # optional: add free-plan keys, set ENRICH_CONTACT
+node src/cli.ts person --name "Patrick Collison" --domain stripe.com --free-only
+```
+
+Real output, free sources only, no keys, 5.2 s:
+
+```text
+Patrick Collison @ stripe.com
+  email     patrick@stripe.com                            0.88  gravatar+libravatar
+  linkedin  https://www.linkedin.com/in/patrickcollison   0.97  parallel-search+wikidata
+  company   Stripe                                        0.95  wikidata+github
+  twitter   https://x.com/patrickc                        0.98  wikidata+keybase
+  website   https://patrickcollison.com/                  0.98  wikidata+github+hackernews
+  location  San Francisco                                 0.95  keybase+github
+  github    https://github.com/pc                         0.97  keybase+github
+  bio       Patrick Collison is an Irish entrepreneur, …  0.85  wikipedia
+  …         photo, profile, title, name
+```
+
+A trace line under the result lists every source that ran, with its time and result.
+
+## How it works
+
+A lookup runs in two stages. The free stage asks every open source in parallel. The free-tier stage is a
+waterfall: it calls one keyed API at a time, and only while a wanted field is still weak.
+
+```mermaid
+flowchart LR
+    Q([name + domain<br/>or email<br/>or GitHub login]) --> F
+
+    subgraph F [Stage 1: free sources, in parallel]
+      direction TB
+      F1[GitHub · pattern · Gravatar · OpenPGP]
+      F2[Wikidata · Wikipedia · ORCID · OpenAlex …]
+      F3[GitLab · npm · Hacker News · Bluesky …]
+      F4[Companies House · SEC EDGAR · Brreg …]
+    end
+
+    F --> M{{merge<br/>1 − Π(1 − c)}}
+    M --> C{wanted field<br/>below 0.8?}
+    C -- no --> R([result + sources])
+    C -- yes --> W
+
+    subgraph W [Stage 2: free-tier waterfall, one at a time]
+      direction TB
+      W1[profile finders] --> W2[verifiers] --> W3[email finders] --> W4[AI research] --> W5[one-time grants]
+    end
+
+    W -- "new inputs<br/>(email, username)" --> F
+    W --> M
+```
+
+### Stage 1: free sources
+
+Each source starts as soon as its inputs exist. It does not wait for a round to finish.
+When one source finds something new (a confirmed email, a GitHub login, an X handle), the sources that
+need it start right away.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant R as router
+    participant G as GitHub
+    participant P as pattern
+    participant V as Gravatar / OpenPGP
+    participant D as dev platforms
+    R->>G: search "Patrick Collison" + stripe.com
+    R->>P: guess first@stripe.com, flast@ …
+    G-->>R: login "pcollison", commit email
+    Note over R: new inputs: username, email
+    R->>V: profile for the email
+    R->>D: npm / GitLab / HN for "pcollison"
+    V-->>R: avatar, name confirmed
+    D-->>R: bio, links
+    Note over R: free budget 10 s, then merge
+```
+
+- Each request has a timeout (`ENRICH_TIMEOUT_MS`, default 6 s).
+- The whole stage has a budget (`ENRICH_FREE_BUDGET_MS`, default 10 s).
+- A source reruns on new inputs only if it opts in, and at most 3 times.
+
+### Stage 2: free-tier waterfall
+
+The router picks the next keyed provider only while `email`, `title`, `company` or `linkedin` is below
+0.8 confidence. After each call it runs Stage 1 again with whatever is new.
+
+```mermaid
+flowchart TD
+    A[need a field?] -->|yes| B[cheap profile finders<br/>exa-people · parallel-entity]
+    B --> C[recurring verifiers<br/>check the best email candidate]
+    C --> D[recurring email finders<br/>prospeo · enrow · getprospect · hunter · tomba …]
+    D --> E[AI research<br/>pdl · parallel-task · exa-websets]
+    E --> F[one-time grants<br/>emailable · bouncer · kickbox …]
+    A -->|no| Z[stop]
+    B & C & D & E & F -.->|quota used or 402/429| S[skip provider]
+```
+
+Rules the waterfall keeps:
+
+- **Recurring free quota before one-time credits.** Monthly plans refill. One-time grants do not.
+- **A verifier never checks the same candidate twice.**
+- **A provider that answers 402 or 429 is skipped** for the rest of the period.
+- **Calls that cost credits even on a miss** (`chargesOnMiss`) are counted every time.
+
+### Merge
+
+The same value from independent sources raises confidence:
+
+```
+confidence = 1 − (1 − c₁)(1 − c₂)…(1 − cₙ)
+```
+
+Two sources at 0.6 give 0.84. A confirmed email also teaches the domain's pattern (for example
+`{first}.{last}`), so the next person at that company gets a strong guess for free.
+
+## Sources
+
+**80 sources**: 41 with no key, 23 free-tier finders, 16 free-tier verifiers.
+
+<details open>
+<summary><b>Free, no key (41)</b></summary>
+
+| Group | Sources |
+|---|---|
+| Core | github, email pattern, gravatar, openpgp |
+| Knowledge | wikidata, wikipedia |
+| Research | orcid, openalex, semantic-scholar, inspire-hep, nsf-awards, nih-reporter, europe-pmc, openreview |
+| Dev platforms | gitlab, stackexchange, hackernews, devto, keybase, npm, crates, rubygems, metacpan, launchpad, huggingface, codeberg, dockerhub |
+| Social and web | bluesky, mastodon, nostr-nip05, medium, team-page, humans-txt, wkd, libravatar |
+| Registries | uk-companies-house¹, fr-recherche-entreprises, no-brreg, sec-edgar², uk-parliament |
+| Web search | parallel-search (keyless MCP) |
+
+<sub>¹ free key. ² needs `ENRICH_CONTACT` with an email, per SEC rules.</sub>
+</details>
+
+<details>
+<summary><b>Free-tier email and profile finders (23)</b></summary>
+
+| Provider | Free quota | Key |
+|---|---|---|
+| exa-people | 2000/month | `EXA_API_KEY` |
+| parallel-entity | 1000/month | `PARALLEL_API_KEY` |
+| prospeo | 100/month | `PROSPEO_API_KEY` |
+| enrow | 50/month | `ENROW_API_KEY` or `openrich login enrow` |
+| getprospect | 50/month | `GETPROSPECT_API_KEY` |
+| hunter | 50/month | `HUNTER_API_KEY` |
+| tomba | 25/month | `TOMBA_KEY` |
+| snov | 50/month | `SNOV_CLIENT_ID` |
+| skrapp | 50/month | `SKRAPP_API_KEY` |
+| surfe | 20/month | `SURFE_API_KEY` |
+| minelead | 25/month | `MINELEAD_API_KEY` |
+| getemail | 10/month | `GETEMAIL_API_KEY` |
+| cufinder | 16/month | `CUFINDER_API_KEY` |
+| datagma | 100/month | `DATAGMA_API_KEY` |
+| diffbot | 400/month | `DIFFBOT_TOKEN` |
+| apollo | 75/month | `APOLLO_API_KEY` |
+| pdl | 100/month | `PDL_API_KEY` |
+| parallel-task | 500/month | `PARALLEL_API_KEY` |
+| exa-websets | 150/month | `EXA_API_KEY` |
+| google-kg | 100000/day | `GOOGLE_KG_API_KEY` |
+| voilanorbert | 50 one-time | `VOILANORBERT_API_KEY` |
+| dropcontact | 50 one-time | `DROPCONTACT_API_KEY` |
+| icypeas | 50 one-time | `ICYPEAS_API_KEY` |
+</details>
+
+<details>
+<summary><b>Free-tier email verifiers (16)</b></summary>
+
+| Provider | Free quota | Key |
+|---|---|---|
+| mailboxvalidator | 300/month | `MAILBOXVALIDATOR_API_KEY` |
+| verifalia | 25/day | `VERIFALIA_USER` |
+| reoon | 20/day | `REOON_API_KEY` |
+| zerobounce | 100/month | `ZEROBOUNCE_API_KEY` |
+| quickemailverification | 100/month | `QEV_API_KEY` |
+| abstract-email | 100/month | `ABSTRACT_EMAIL_API_KEY` |
+| enrow-verify | 200/month | `ENROW_API_KEY` |
+| hunter-verify | 100/month | `HUNTER_API_KEY` |
+| getprospect-verify | 1250 one-time | `GETPROSPECT_API_KEY` |
+| emailable | 250 one-time | `EMAILABLE_API_KEY` |
+| millionverifier | 100 one-time | `MILLIONVERIFIER_API_KEY` |
+| bouncer | 100 one-time | `BOUNCER_API_KEY` |
+| clearout | 100 one-time | `CLEAROUT_API_TOKEN` |
+| debounce | 100 one-time | `DEBOUNCE_API_KEY` |
+| kickbox | 100 one-time | `KICKBOX_API_KEY` |
+| neverbounce | 10 one-time | `NEVERBOUNCE_API_KEY` |
+</details>
+
+Run `node src/cli.ts providers` to see which are on and how much quota is left.
+
+**Left out on purpose:** breach and leak data, court and inmate records, salary lists, gaming sites, and
+sources that block bots (DBLP) or forbid this use. The research behind every choice (426 sources reviewed)
+is in [`research/people-sources.md`](research/people-sources.md).
+
+## Usage
+
+```bash
+node src/cli.ts person --name "Linus Torvalds" --domain linux-foundation.org
+node src/cli.ts person --email torvalds@linux-foundation.org
+node src/cli.ts person --github torvalds
+node src/cli.ts eval people.csv          # score against people whose email you know
+node src/cli.ts providers                # what is on, quota left
+node src/cli.ts serve --port 8787        # HTTP: POST /enrich {name, domain, ...}
+node src/cli.ts login enrow              # sign in to a provider's MCP server
+node src/cli.ts mcp-tools enrow          # list that server's tools
+```
+
+Or install the command: `npm link`, then `openrich person …`.
+
+### HTTP
+
+```bash
+curl -s localhost:8787/enrich -H 'content-type: application/json' \
+  -d '{"name":"Grace Hopper","company":"US Navy"}'
+```
+
+## MCP servers as APIs
+
+Some providers give their free plan only through an MCP server (Enrow is one). `src/mcp/` is a small MCP
+client: Streamable HTTP, JSON-RPC, OAuth with dynamic client registration and PKCE. A provider calls
+`tools/call` the same way it calls a REST endpoint.
+
+```mermaid
+sequenceDiagram
+    participant U as you
+    participant O as openrich
+    participant A as provider auth
+    participant M as provider MCP
+    U->>O: openrich login enrow
+    O->>A: register client, PKCE challenge
+    O-->>U: open sign-in URL
+    U->>A: sign in with your own account
+    A-->>O: code → 127.0.0.1 callback
+    O->>A: exchange code + verifier
+    A-->>O: access token (saved to .env)
+    O->>M: tools/call find_email {...}
+    M-->>O: result
+```
+
+Keyless servers work too: Parallel's web search MCP needs no token.
+
+## Settings
+
+| Variable | Default | What it does |
+|---|---|---|
+| `ENRICH_CONTACT` | none | Your contact (email or URL) in the User-Agent. Wikimedia allows ~20× more requests with it. SEC requires it. |
+| `ENRICH_TIMEOUT_MS` | 6000 | Timeout per request. |
+| `ENRICH_FREE_BUDGET_MS` | 10000 | Total time for the free stage. |
+| `ENRICH_DB` | `~/.openrich/db.sqlite` | Where the cache, quotas and learned patterns live. |
+| `PARALLEL_KEYLESS` | on | Set `off` to skip Parallel's keyless search. |
+| `*_API_KEY` | none | Free-plan keys. See [`.env.example`](.env.example). |
+
+## Cache
+
+Everything is stored in one local SQLite file (`node:sqlite`):
+
+| Table | Holds |
+|---|---|
+| `cache` | provider answers, keyed by provider and query |
+| `quota` | calls used per provider per period |
+| `patterns` | learned email patterns per domain |
+| `domain_info` | MX and mail host per domain |
+
+The cache is never shared. A shared cache would turn this into a data broker.
+
+## Speed
+
+The free stage is event-driven, not round-based. On a laptop:
+
+| | before | now |
+|---|---|---|
+| full lookup, cold | ~36 s | 5–8 s |
+| repeat lookup, cached | — | ~2.6 s |
+
+## Layout
+
+```text
+src/
+  cli.ts            commands
+  router.ts         two-stage router, merge, quotas
+  store.ts          SQLite cache
+  env.ts            loads .env first
+  mcp/              MCP client + OAuth
+  providers/        one file per source group
+    knowledge.ts research.ts devplatforms.ts social.ts registries.ts
+    finders.ts verifiers.ts freetier.ts websearch.ts index.ts
+  util/             http, names, matching
+test/               node:test, no network (mocked fetch)
+research/           the source review
+```
+
+## Rules
+
+- Use only your own account on each provider's free plan. No multi-accounting, no key rotation.
+- Respect each source's terms. Some (Parallel's keyless search) are for personal use only.
+- You are responsible for a lawful basis (GDPR, CCPA) for the people you look up and for how you contact them.
+
+## Develop
+
+```bash
+npm test             # 103 tests, no network
+npm run typecheck    # tsc --noEmit
+```
+
+Adding a source: write a `Provider` (`id`, `kind`, `needs`, `run`) in the right file under
+`src/providers/`, add a test with a mocked fetch, and add it to `DEFAULT_PROVIDERS` in
+`src/providers/index.ts`.
