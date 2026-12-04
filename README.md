@@ -350,12 +350,6 @@ test/               node:test, no network (mocked fetch)
 research/           the source review
 ```
 
-## Rules
-
-- Use only your own account on each provider's free plan. No multi-accounting, no key rotation.
-- Respect each source's terms. Some (Parallel's keyless search) are for personal use only.
-- You are responsible for a lawful basis (GDPR, CCPA) for the people you look up and for how you contact them.
-
 ## Develop
 
 ```bash
