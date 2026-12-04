@@ -341,3 +341,7 @@ npm run typecheck    # tsc --noEmit
 Adding a source: write a `Provider` (`id`, `kind`, `needs`, `run`) in the right file under
 `src/providers/`, add a test with a mocked fetch, and add it to `DEFAULT_PROVIDERS` in
 `src/providers/index.ts`.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
