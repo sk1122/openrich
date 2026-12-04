@@ -36,3 +36,31 @@ export function mentionsCompany(text: string | undefined | null, q: PersonQuery)
   }
   return false;
 }
+
+/**
+ * How much a profile match is worth, by the kind of evidence (one rule for every source):
+ * - LINKED: a page the person controls links to the account (a backlink), or a confirmed account links to it.
+ * - CLAIMED: name and company both match, but only as text on the profile. Anyone can type that, and copycat
+ *   accounts do (e.g. a "Yann LeCun" GitHub account with his bio and website). Kept below the 0.8 "confident"
+ *   line, so one claimed source never settles a field on its own; two independent ones agreeing do (0.91).
+ * - A name-only match is not evidence of anything and is dropped.
+ */
+export const LINKED = 0.9;
+export const CLAIMED = 0.7;
+
+/**
+ * Does the page at pageUrl link to target (a profile URL such as https://github.com/jdoe)?
+ * Reads at most 500 KB; any error or non-HTML answer counts as no.
+ */
+export async function linksBack(fetchFn: typeof fetch, pageUrl: string | null | undefined, target: string): Promise<boolean> {
+  if (!pageUrl || !/^https?:\/\//i.test(pageUrl)) return false;
+  try {
+    const res = await fetchFn(pageUrl, { headers: { 'user-agent': 'openrich/0.1', accept: 'text/html' }, redirect: 'follow' });
+    if (!res.ok || !/html/i.test(res.headers.get('content-type') ?? 'text/html')) return false;
+    const html = (await res.text()).slice(0, 500_000);
+    const t = target.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`(?:https?:)?//(?:www\\.)?${t}(?![\\w-])`, 'i').test(html);
+  } catch {
+    return false;
+  }
+}

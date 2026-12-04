@@ -1,6 +1,6 @@
 import type { Finding, PersonQuery, Provider, ProviderContext } from '../types.ts';
 import { getJson, UA } from '../util/http.ts';
-import { slug } from '../util/names.ts';
+import { CLAIMED, LINKED, linksBack, sameName as samePerson } from '../util/match.ts';
 
 const API = 'https://api.github.com';
 const NOREPLY = /noreply|users\.noreply\.github\.com|localhost|\.local$/i;
@@ -11,10 +11,9 @@ function headers(ctx: ProviderContext): Record<string, string> {
   return h;
 }
 
+/** Same first and last name as the query, compared word by word ("YannLeCun25" is not "Yann LeCun"). */
 function sameName(a: string | null | undefined, q: PersonQuery): boolean {
-  if (!a || !q.firstName || !q.lastName) return false;
-  const s = slug(a);
-  return s.includes(slug(q.firstName)) && s.includes(slug(q.lastName));
+  return Boolean(q.firstName && q.lastName) && samePerson(a ?? undefined, `${q.firstName} ${q.lastName}`);
 }
 
 function mentions(text: string | null | undefined, q: PersonQuery): boolean {
@@ -76,8 +75,10 @@ export const githubProvider: Provider = {
       for (const u of r.data?.items ?? []) {
         const p = (await getJson(ctx.fetch, `${API}/users/${u.login}`, { headers: h })).data;
         if (p && sameName(p.name, q) && (mentions(p.company, q) || mentions(p.blog, q) || (q.domain && p.email?.endsWith(`@${q.domain}`)))) {
+          // Name + company is only claimed: copycat accounts copy both. The person's own site linking
+          // back to this account is what a copycat cannot fake.
           login = p.login;
-          matchConf = 0.7;
+          matchConf = (await linksBack(ctx.fetch, p.blog, `github.com/${p.login}`)) ? LINKED : CLAIMED;
           break;
         }
       }

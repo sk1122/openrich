@@ -1,6 +1,6 @@
 import type { Finding, PersonQuery, Provider, ProviderContext } from '../types.ts';
 import { HttpError, QuotaExceeded } from '../util/http.ts';
-import { mentionsCompany, sameName } from '../util/match.ts';
+import { CLAIMED, mentionsCompany, sameName } from '../util/match.ts';
 import { McpClient, McpError } from '../mcp/client.ts';
 
 /**
@@ -34,19 +34,45 @@ function locationFrom(text: string): string | null {
   return m ? m[1].trim() : null;
 }
 
-/** Findings from one LinkedIn search hit, when the name on it is the person's. */
-function fromLinkedinHit(q: PersonQuery, url: string, title: string, text: string, source: string, base: number): Finding[] {
-  const li = linkedinProfile(url);
-  const parsed = parseLinkedinTitle(title);
-  if (!li || !parsed || !sameName(parsed.name, q.name)) return [];
-  const atCompany = mentionsCompany(`${title}\n${text}`, q);
-  const conf = atCompany ? base : base - 0.25;
-  const out: Finding[] = [{ field: 'linkedin', value: li, source, confidence: conf, evidence: atCompany ? 'name + company on profile' : 'name only' }];
-  const headline = parsed.headline.join(' - ');
-  if (headline && atCompany) out.push({ field: 'title', value: headline, source, confidence: conf - 0.15, evidence: 'LinkedIn headline' });
+/** Findings from one LinkedIn search hit, at the given confidence and evidence. */
+function linkedinFindings(q: PersonQuery, li: string, headline: string, text: string, source: string, conf: number, evidence: string): Finding[] {
+  const out: Finding[] = [{ field: 'linkedin', value: li, source, confidence: conf, evidence }];
+  if (headline) out.push({ field: 'title', value: headline, source, confidence: conf - 0.15, evidence: 'LinkedIn headline' });
   const loc = locationFrom(text);
   if (loc) out.push({ field: 'location', value: loc, source, confidence: conf - 0.1 });
   return out;
+}
+
+/** One LinkedIn search hit, when the name on it is the person's and the company is on it too (claimed). */
+export function fromLinkedinHit(q: PersonQuery, url: string, title: string, text: string, source: string, base: number): Finding[] {
+  const li = linkedinProfile(url);
+  const parsed = parseLinkedinTitle(title);
+  if (!li || !parsed || !sameName(parsed.name, q.name)) return [];
+  if (!mentionsCompany(`${title}\n${text}`, q)) return [];
+  return linkedinFindings(q, li, parsed.headline.join(' - '), text, source, Math.min(base, CLAIMED), 'name + company on profile');
+}
+
+/** Name-only matches are weaker still: kept only when the results hold exactly one profile with that name. */
+export const NAME_ONLY_UNIQUE = 0.5;
+
+/**
+ * Pick the person's LinkedIn profile from search hits (the query already named the company).
+ * 1. a hit with the name and the company on it: claimed (0.7)
+ * 2. else, if exactly one distinct profile carries the name: name only, unique (0.5)
+ * 3. else (no match, or two namesakes): nothing
+ */
+export function pickLinkedin(q: PersonQuery, hits: { url: string; title: string; text: string }[], source: string, base: number): Finding[] {
+  const named = new Map<string, { title: string; text: string; headline: string }>();
+  for (const h of hits) {
+    const got = fromLinkedinHit(q, h.url, h.title, h.text, source, base);
+    if (got.length) return got;
+    const li = linkedinProfile(h.url);
+    const parsed = parseLinkedinTitle(h.title);
+    if (li && parsed && sameName(parsed.name, q.name) && !named.has(li)) named.set(li, { ...h, headline: parsed.headline.join(' - ') });
+  }
+  if (named.size !== 1) return [];
+  const [[li, h]] = [...named];
+  return linkedinFindings(q, li, h.headline, h.text, source, NAME_ONLY_UNIQUE, 'name only, the one profile with that name in the results');
 }
 
 // ---------------------------------------------------------------- Parallel
@@ -88,11 +114,7 @@ export const parallelSearchProvider: Provider = {
     }
     if (r.isError) throw new Error(`parallel web_search: ${r.text.slice(0, 200)}`);
     const results: any[] = r.data?.results ?? [];
-    for (const it of results) {
-      const got = fromLinkedinHit(q, String(it.url ?? ''), String(it.title ?? ''), (it.excerpts ?? []).join('\n'), 'parallel-search', 0.8);
-      if (got.length) return got;
-    }
-    return [];
+    return pickLinkedin(q, results.map((it) => ({ url: String(it.url ?? ''), title: String(it.title ?? ''), text: (it.excerpts ?? []).join('\n') })), 'parallel-search', 0.8);
   },
 };
 
@@ -231,14 +253,15 @@ export const exaPeopleProvider: Provider = {
       method: 'POST',
       body: JSON.stringify({ query: `${q.name} ${company(q)}`, category: 'people', type: 'lite', numResults: 5, contents: { text: { maxCharacters: 1500 } } }),
     });
-    for (const r of d?.results ?? []) {
+    const results: any[] = d?.results ?? [];
+    const got = pickLinkedin(q, results.map((r) => {
       const person = (r.entities ?? []).find((e: any) => e?.type === 'person')?.properties ?? null;
-      const got = fromLinkedinHit(q, String(r.url ?? ''), String(r.title ?? ''), [r.text, person && JSON.stringify(person)].filter(Boolean).join('\n'), 'exa-people', 0.85);
-      if (!got.length) continue;
-      if (r.image) got.push({ field: 'photo', value: String(r.image), source: 'exa-people', confidence: 0.6 });
-      return got;
-    }
-    return [];
+      return { url: String(r.url ?? ''), title: String(r.title ?? ''), text: [r.text, person && JSON.stringify(person)].filter(Boolean).join('\n') };
+    }), 'exa-people', 0.85);
+    const li = got.find((f) => f.field === 'linkedin')?.value;
+    const image = results.find((r) => li && linkedinProfile(String(r.url ?? '')) === li)?.image;
+    if (image) got.push({ field: 'photo', value: String(image), source: 'exa-people', confidence: 0.6 });
+    return got;
   },
 };
 

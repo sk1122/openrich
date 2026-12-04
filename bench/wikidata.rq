@@ -1,0 +1,9 @@
+SELECT ?p ?pLabel ?gh ?tw ?li ?mail ?site WHERE {
+  { SELECT ?p ?gh (SAMPLE(?s) AS ?site) WHERE {
+      ?p wdt:P2037 ?gh; wdt:P108 ?org. ?org wdt:P856 ?s.
+    } GROUP BY ?p ?gh LIMIT 1500 }
+  OPTIONAL { ?p wdt:P2002 ?tw }
+  OPTIONAL { ?p wdt:P6634 ?li }
+  OPTIONAL { ?p wdt:P968 ?mail }
+  SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
+}
