@@ -60,6 +60,10 @@ A trace line under the result lists every source that ran, with its time and res
 A lookup runs in two stages. The free stage asks every open source in parallel. The free-tier stage is a
 waterfall: it calls one keyed API at a time, and only while a wanted field is still weak.
 
+<p align="center"><img src="assets/diagrams/flow.svg" alt="How a lookup flows: free sources in parallel, merge, then the free-tier waterfall"></p>
+
+<details><summary>diagram source (mermaid)</summary>
+
 ```mermaid
 flowchart LR
     Q([name + domain<br/>or email<br/>or GitHub login]) --> F
@@ -72,7 +76,7 @@ flowchart LR
       F4[Companies House · SEC EDGAR · Brreg …]
     end
 
-    F --> M{{merge<br/>1 − Π(1 − c)}}
+    F --> M{{"merge<br/>1 − Π(1 − c)"}}
     M --> C{wanted field<br/>below 0.8?}
     C -- no --> R([result + sources])
     C -- yes --> W
@@ -86,11 +90,17 @@ flowchart LR
     W --> M
 ```
 
+</details>
+
 ### Stage 1: free sources
 
 Each source starts as soon as its inputs exist. It does not wait for a round to finish.
 When one source finds something new (a confirmed email, a GitHub login, an X handle), the sources that
 need it start right away.
+
+<p align="center"><img src="assets/diagrams/free-stage.svg" alt="Free stage: sources start as soon as their inputs exist"></p>
+
+<details><summary>diagram source (mermaid)</summary>
 
 ```mermaid
 sequenceDiagram
@@ -111,6 +121,8 @@ sequenceDiagram
     Note over R: free budget 10 s, then merge
 ```
 
+</details>
+
 - Each request has a timeout (`ENRICH_TIMEOUT_MS`, default 6 s).
 - The whole stage has a budget (`ENRICH_FREE_BUDGET_MS`, default 10 s).
 - A source reruns on new inputs only if it opts in, and at most 3 times.
@@ -120,6 +132,10 @@ sequenceDiagram
 The router picks the next keyed provider only while `email`, `title`, `company` or `linkedin` is below
 0.8 confidence. After each call it runs Stage 1 again with whatever is new.
 
+<p align="center"><img src="assets/diagrams/waterfall.svg" alt="Free-tier waterfall order"></p>
+
+<details><summary>diagram source (mermaid)</summary>
+
 ```mermaid
 flowchart TD
     A[need a field?] -->|yes| B[cheap profile finders<br/>exa-people · parallel-entity]
@@ -128,8 +144,9 @@ flowchart TD
     D --> E[AI research<br/>pdl · parallel-task · exa-websets]
     E --> F[one-time grants<br/>emailable · bouncer · kickbox …]
     A -->|no| Z[stop]
-    B & C & D & E & F -.->|quota used or 402/429| S[skip provider]
 ```
+
+</details>
 
 Rules the waterfall keeps:
 
@@ -256,6 +273,10 @@ Some providers give their free plan only through an MCP server (Enrow is one). `
 client: Streamable HTTP, JSON-RPC, OAuth with dynamic client registration and PKCE. A provider calls
 `tools/call` the same way it calls a REST endpoint.
 
+<p align="center"><img src="assets/diagrams/mcp-login.svg" alt="MCP sign-in and call sequence"></p>
+
+<details><summary>diagram source (mermaid)</summary>
+
 ```mermaid
 sequenceDiagram
     participant U as you
@@ -272,6 +293,8 @@ sequenceDiagram
     O->>M: tools/call find_email {...}
     M-->>O: result
 ```
+
+</details>
 
 Keyless servers work too: Parallel's web search MCP needs no token.
 
