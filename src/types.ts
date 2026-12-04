@@ -85,6 +85,8 @@ export interface TraceEntry {
   provider: string;
   status: 'hit' | 'miss' | 'cached' | 'skipped' | 'error';
   ms: number;
+  /** When it finished, in ms since the lookup started. */
+  at?: number;
   note?: string;
 }
 

@@ -80,6 +80,7 @@ export async function enrich(input: PersonQuery, opts: RouterOptions = {}): Prom
   const all = (opts.providers ?? DEFAULT_PROVIDERS).filter((p) => !opts.only || opts.only.includes(p.id));
   const ctx: ProviderContext = { fetch: opts.fetch ?? fetch, env, log: opts.log ?? (() => {}), store };
 
+  const started = Date.now();
   const q = normalizeQuery(input);
 
   // Whole-lookup cache: the same question with the same sources on answers from disk, in milliseconds.
@@ -149,11 +150,11 @@ export async function enrich(input: PersonQuery, opts: RouterOptions = {}): Prom
       if (p.quota && (got.length || p.chargesOnMiss)) store.useQuota(p.id, p.quota);
       if (p.kind === 'free' && !got.length) missedWith.set(p.id, sig);
       else missedWith.delete(p.id);
-      trace.push({ provider: p.id, status: got.length ? 'hit' : 'miss', ms: Date.now() - t0, note: `${got.length} findings` });
+      trace.push({ provider: p.id, status: got.length ? 'hit' : 'miss', ms: Date.now() - t0, at: Date.now() - started, note: `${got.length} findings` });
     } catch (e) {
       if (e instanceof QuotaExceeded && p.quota) store.markExhausted(p.id, p.quota);
       const late = p.kind === 'free' && stop.signal.aborted;
-      trace.push({ provider: p.id, status: 'error', ms: Date.now() - t0, note: late ? 'dropped: free-source time budget used' : (e as Error).message.slice(0, 200) });
+      trace.push({ provider: p.id, status: 'error', ms: Date.now() - t0, at: Date.now() - started, note: late ? 'dropped: free-source time budget used' : (e as Error).message.slice(0, 200) });
     }
   };
 
