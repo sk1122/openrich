@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/logo.svg" width="168" alt="openrich logo: a green valley inside a rounded tile">
+  <img src="https://raw.githubusercontent.com/sk1122/openrich/main/assets/logo.svg" width="168" alt="openrich logo: a green valley inside a rounded tile">
 </p>
 
 <h1 align="center">openrich</h1>
@@ -40,7 +40,7 @@ npx openrich person --name "Patrick Collison" --domain stripe.com --free-only
 Or install it: `npm i -g openrich`, then `openrich …`. Needs Node 22.13 or newer.
 
 Keys are optional. Put your own free-plan keys in `~/.openrich/.env`, one `KEY=value` per line
-(see [`.env.example`](.env.example)). The cache lives in the same folder.
+(see [`.env.example`](https://github.com/sk1122/openrich/blob/main/.env.example)). The cache lives in the same folder.
 
 Real output, free sources only, no keys, 5–6 s:
 
@@ -64,7 +64,7 @@ A trace line under the result lists every source that ran, with its time and res
 A lookup runs in two stages. The free stage asks every open source in parallel. The free-tier stage is a
 waterfall: it calls one keyed API at a time, and only while a wanted field is still weak.
 
-<p align="center"><img src="assets/diagrams/flow.svg" alt="How a lookup flows: free sources in parallel, merge, then the free-tier waterfall"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/sk1122/openrich/main/assets/diagrams/flow.svg" alt="How a lookup flows: free sources in parallel, merge, then the free-tier waterfall"></p>
 
 <details><summary>diagram source (mermaid)</summary>
 
@@ -102,7 +102,7 @@ Each source starts as soon as its inputs exist. It does not wait for a round to 
 When one source finds something new (a confirmed email, a GitHub login, an X handle), the sources that
 need it start right away.
 
-<p align="center"><img src="assets/diagrams/free-stage.svg" alt="Free stage: sources start as soon as their inputs exist"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/sk1122/openrich/main/assets/diagrams/free-stage.svg" alt="Free stage: sources start as soon as their inputs exist"></p>
 
 <details><summary>diagram source (mermaid)</summary>
 
@@ -136,7 +136,7 @@ sequenceDiagram
 The router picks the next keyed provider only while `email`, `title`, `company` or `linkedin` is below
 0.8 confidence. After each call it runs Stage 1 again with whatever is new.
 
-<p align="center"><img src="assets/diagrams/waterfall.svg" alt="Free-tier waterfall order"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/sk1122/openrich/main/assets/diagrams/waterfall.svg" alt="Free-tier waterfall order"></p>
 
 <details><summary>diagram source (mermaid)</summary>
 
@@ -261,7 +261,7 @@ Run `openrich providers` to see which are on and how much quota is left.
 
 **Left out on purpose:** breach and leak data, court and inmate records, salary lists, gaming sites, and
 sources that block bots (DBLP) or forbid this use. The research behind every choice (426 sources reviewed)
-is in [`research/people-sources.md`](research/people-sources.md).
+is in [`research/people-sources.md`](https://github.com/sk1122/openrich/blob/main/research/people-sources.md).
 
 ## Usage
 
@@ -312,7 +312,7 @@ Some providers give their free plan only through an MCP server (Enrow is one). `
 client: Streamable HTTP, JSON-RPC, OAuth with dynamic client registration and PKCE. A provider calls
 `tools/call` the same way it calls a REST endpoint.
 
-<p align="center"><img src="assets/diagrams/mcp-login.svg" alt="MCP sign-in and call sequence"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/sk1122/openrich/main/assets/diagrams/mcp-login.svg" alt="MCP sign-in and call sequence"></p>
 
 <details><summary>diagram source (mermaid)</summary>
 
@@ -347,7 +347,7 @@ Keyless servers work too: Parallel's web search MCP needs no token.
 | `OPENRICH_HOME` | `~/.openrich` | Folder for keys (`.env`) and the cache. |
 | `ENRICH_DB` | `~/.openrich/db.sqlite` | Where the cache, quotas and learned patterns live. |
 | `PARALLEL_KEYLESS` | on | Set `off` to skip Parallel's keyless search. |
-| `*_API_KEY` | none | Free-plan keys. See [`.env.example`](.env.example). |
+| `*_API_KEY` | none | Free-plan keys. See [`.env.example`](https://github.com/sk1122/openrich/blob/main/.env.example). |
 
 ## Cache
 
@@ -408,4 +408,4 @@ Adding a source: write a `Provider` (`id`, `kind`, `needs`, `run`) in the right 
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](https://github.com/sk1122/openrich/blob/main/LICENSE).
