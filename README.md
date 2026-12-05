@@ -13,7 +13,8 @@
   <img alt="sources" src="https://img.shields.io/badge/sources-80-2f7d4f">
   <img alt="free" src="https://img.shields.io/badge/no--key%20sources-41-3c9a5f">
   <img alt="deps" src="https://img.shields.io/badge/runtime%20deps-0-5aa870">
-  <img alt="node" src="https://img.shields.io/badge/node-%E2%89%A523.6-6fb37f">
+  <img alt="node" src="https://img.shields.io/badge/node-%E2%89%A522.13-6fb37f">
+  <a href="https://www.npmjs.com/package/openrich"><img alt="npm" src="https://img.shields.io/npm/v/openrich?color=2f7d4f"></a>
 </p>
 
 ---
@@ -24,21 +25,24 @@ Enrichment tools charge per lookup for data that is often public. openrich asks 
 (GitHub, ORCID, Wikidata, Bluesky, company registries and 36 more). It uses your own free-plan API keys only
 for the fields that are still missing, and it tracks each plan's quota so you never hit a paywall.
 
-- **Free first.** 41 sources need no key at all.
+- **Free first.** 41 free sources; 38 work with no setup at all.
 - **Pay nothing.** 39 free-tier APIs are used one at a time, only when needed, within their free quota.
 - **Confidence, not guesses.** Every field says how sure it is and which sources agree.
 - **Local only.** Results are cached on your machine. Nothing is shared.
-- **Zero dependencies.** Node runs the TypeScript directly. No build step.
+- **Zero dependencies.** One small package, nothing else installed.
 
 ## Quick start
 
 ```bash
-git clone git@github.com:sk1122/openrich.git && cd openrich
-cp .env.example .env          # optional: add free-plan keys, set ENRICH_CONTACT
-node src/cli.ts person --name "Patrick Collison" --domain stripe.com --free-only
+npx openrich person --name "Patrick Collison" --domain stripe.com --free-only
 ```
 
-Real output, free sources only, no keys, 5.2 s:
+Or install it: `npm i -g openrich`, then `openrich …`. Needs Node 22.13 or newer.
+
+Keys are optional. Put your own free-plan keys in `~/.openrich/.env`, one `KEY=value` per line
+(see [`.env.example`](.env.example)). The cache lives in the same folder.
+
+Real output, free sources only, no keys, 5–6 s:
 
 ```text
 Patrick Collison @ stripe.com
@@ -253,7 +257,7 @@ A claimed match stays below the 0.8 "confident" line until a second, independent
 | neverbounce | 10 one-time | `NEVERBOUNCE_API_KEY` |
 </details>
 
-Run `node src/cli.ts providers` to see which are on and how much quota is left.
+Run `openrich providers` to see which are on and how much quota is left.
 
 **Left out on purpose:** breach and leak data, court and inmate records, salary lists, gaming sites, and
 sources that block bots (DBLP) or forbid this use. The research behind every choice (426 sources reviewed)
@@ -262,18 +266,17 @@ is in [`research/people-sources.md`](research/people-sources.md).
 ## Usage
 
 ```bash
-node src/cli.ts person --name "Linus Torvalds" --domain linux-foundation.org
-node src/cli.ts person --email torvalds@linux-foundation.org
-node src/cli.ts person --github torvalds
-node src/cli.ts eval people.csv          # score against people whose email you know
-node src/cli.ts providers                # what is on, quota left
-node src/cli.ts serve --port 8787        # HTTP: POST /enrich {name, domain, ...}, POST /mcp
-node src/cli.ts mcp                      # MCP server on stdio, for AI agents
-node src/cli.ts login enrow              # sign in to a provider's MCP server
-node src/cli.ts mcp-tools enrow          # list that server's tools
+openrich person --name "Linus Torvalds" --domain linux-foundation.org
+openrich person --email torvalds@linux-foundation.org
+openrich person --github torvalds
+openrich eval people.csv          # score against people whose email you know
+openrich providers                # what is on, quota left
+openrich serve --port 8787        # HTTP: POST /enrich {name, domain, ...}, POST /mcp
+openrich mcp                      # MCP server on stdio, for AI agents
+openrich login enrow              # sign in to a provider's MCP server
+openrich mcp-tools enrow          # list that server's tools
 ```
 
-Or install the command: `npm link`, then `openrich person …`.
 
 ### HTTP
 
@@ -287,13 +290,13 @@ curl -s localhost:8787/enrich -H 'content-type: application/json' \
 openrich is an MCP server too, so Claude Code, Cursor, Claude Desktop or any agent can look people up.
 
 ```bash
-claude mcp add openrich -- node /path/to/openrich/src/cli.ts mcp
+claude mcp add openrich -- npx -y openrich mcp
 ```
 
 Or for any client that takes a JSON config:
 
 ```json
-{ "mcpServers": { "openrich": { "command": "node", "args": ["/path/to/openrich/src/cli.ts", "mcp"] } } }
+{ "mcpServers": { "openrich": { "command": "npx", "args": ["-y", "openrich", "mcp"] } } }
 ```
 
 | Tool | What it does |
@@ -341,6 +344,7 @@ Keyless servers work too: Parallel's web search MCP needs no token.
 | `ENRICH_CONTACT` | none | Your contact (email or URL) in the User-Agent. Wikimedia allows ~20× more requests with it. SEC requires it. |
 | `ENRICH_TIMEOUT_MS` | 6000 | Timeout per request. |
 | `ENRICH_FREE_BUDGET_MS` | 10000 | Total time for the free stage. |
+| `OPENRICH_HOME` | `~/.openrich` | Folder for keys (`.env`) and the cache. |
 | `ENRICH_DB` | `~/.openrich/db.sqlite` | Where the cache, quotas and learned patterns live. |
 | `PARALLEL_KEYLESS` | on | Set `off` to skip Parallel's keyless search. |
 | `*_API_KEY` | none | Free-plan keys. See [`.env.example`](.env.example). |

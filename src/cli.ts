@@ -1,5 +1,5 @@
 #!/usr/bin/env -S node --disable-warning=ExperimentalWarning
-import './env.ts';
+import { envFileForWrite } from './env.ts';
 import { parseArgs } from 'node:util';
 import { existsSync, readFileSync } from 'node:fs';
 import { enrich, isEnabled } from './router.ts';
@@ -10,7 +10,8 @@ import { Store } from './store.ts';
 import { mcpLogin } from './mcp/oauth.ts';
 import { McpClient } from './mcp/client.ts';
 import { serveStdio } from './mcp/server.ts';
-import { chmodSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 
 /** Providers whose free plan works only through their MCP server: sign in once, token goes to .env. */
 const MCP_LOGINS: Record<string, { url: string; env: string }> = {
@@ -30,7 +31,7 @@ const HELP = `openrich: free-first people enrichment (one waterfall over 80+ fre
   openrich login enrow                                # sign in to a provider's MCP server (free plan via MCP)
   openrich mcp-tools enrow                            # list that MCP server's tools
 
-Keys (optional, your own free-plan accounts) go in .env:
+Keys (optional, your own free-plan accounts) go in ~/.openrich/.env (or ./.env), KEY=value per line:
   GITHUB_TOKEN  HUNTER_API_KEY  PDL_API_KEY  ENROW_API_KEY  GETPROSPECT_API_KEY  GRAVATAR_API_KEY
   REACHER_URL   (self-hosted Reacher, needs a server with outbound port 25)
 `;
@@ -49,6 +50,10 @@ function printResult(r: EnrichResult, verbose: boolean) {
 
 async function main() {
   const [cmd, ...rest] = process.argv.slice(2);
+  if (cmd === '--version' || cmd === '-V' || cmd === 'version') {
+    console.log(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version);
+    return;
+  }
   const { values, positionals } = parseArgs({
     args: rest,
     allowPositionals: true,
@@ -95,11 +100,13 @@ async function main() {
     const { accessToken, expiresIn } = await mcpLogin(m.url, {
       onUrl: (u) => console.log(`Open this link and sign in with your own account:\n\n${u}\n\nWaiting for the sign-in...`),
     });
-    const lines = existsSync('.env') ? readFileSync('.env', 'utf8').split('\n').filter((l) => !l.startsWith(`${m.env}=`)) : [];
+    const file = envFileForWrite();
+    mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+    const lines = existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter((l) => !l.startsWith(`${m.env}=`)) : [];
     lines.push(`${m.env}=${accessToken}`);
-    writeFileSync('.env', lines.filter((l, i) => l || i < lines.length - 1).join('\n') + '\n');
-    chmodSync('.env', 0o600);
-    console.log(`Saved ${m.env} to .env${expiresIn ? ` (expires in ${Math.round(expiresIn / 86400)} days)` : ''}.`);
+    writeFileSync(file, lines.filter((l, i) => l || i < lines.length - 1).join('\n') + '\n');
+    chmodSync(file, 0o600);
+    console.log(`Saved ${m.env} to ${file}${expiresIn ? ` (expires in ${Math.round(expiresIn / 86400)} days)` : ''}.`);
   } else if (cmd === 'mcp-tools') {
     const m = MCP_LOGINS[positionals[0] ?? ''];
     if (!m || !process.env[m.env]) throw new Error('usage: openrich mcp-tools <provider> (run openrich login <provider> first)');

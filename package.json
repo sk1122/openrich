@@ -1,20 +1,54 @@
 {
   "name": "openrich",
   "version": "0.1.0",
-  "description": "Open-source, free-first people enrichment: 80+ free sources and free tiers behind one waterfall router",
-  "type": "module",
-  "license": "MIT",
-  "bin": {
-    "openrich": "./src/cli.ts"
+  "description": "Open-source, free-first people enrichment: 80 sources, free ones first, one waterfall router. CLI, HTTP API and MCP server.",
+  "keywords": [
+    "enrichment",
+    "people",
+    "email-finder",
+    "lead-enrichment",
+    "clay-alternative",
+    "waterfall",
+    "mcp",
+    "mcp-server",
+    "open-source",
+    "cli"
+  ],
+  "homepage": "https://github.com/sk1122/openrich#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sk1122/openrich.git"
   },
+  "bugs": {
+    "url": "https://github.com/sk1122/openrich/issues"
+  },
+  "author": "sk1122",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "openrich": "./dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/router.d.ts",
+      "default": "./dist/router.js"
+    }
+  },
+  "files": [
+    "dist",
+    "assets/logo.svg",
+    ".env.example"
+  ],
   "engines": {
-    "node": ">=23.6"
+    "node": ">=22.13"
   },
   "scripts": {
     "openrich": "node --disable-warning=ExperimentalWarning src/cli.ts",
     "enrich": "node --disable-warning=ExperimentalWarning src/cli.ts",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && chmod +x dist/cli.js",
     "test": "node --test test/*.test.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "prepublishOnly": "npm run typecheck && npm test && npm run build"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

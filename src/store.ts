@@ -7,7 +7,7 @@ import type { Finding, Quota } from './types.ts';
 /** ~/.openrich/db.sqlite; keeps using ~/.enrich-router/ (the old name) if that is where an existing cache lives. */
 function defaultPath(): string {
   const old = join(homedir(), '.enrich-router', 'db.sqlite');
-  const cur = join(homedir(), '.openrich', 'db.sqlite');
+  const cur = join(process.env.OPENRICH_HOME ?? join(homedir(), '.openrich'), 'db.sqlite');
   return !existsSync(cur) && existsSync(old) ? old : cur;
 }
 
