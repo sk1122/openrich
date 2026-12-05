@@ -2,6 +2,7 @@ import type { Finding, PersonQuery, Provider } from '../types.ts';
 import { getJson, UA } from '../util/http.ts';
 import { mentionsCompany, sameName } from '../util/match.ts';
 import { slug } from '../util/names.ts';
+import { localAuthors, openLocal } from '../local/openalex.ts';
 
 /*
  * Research / academic sources. Every provider follows the same rule:
@@ -116,6 +117,16 @@ export const openalexProvider: Provider = {
   needs: needsNameAndOrg,
   async run(q, ctx) {
     const name = fullName(q);
+    const local = openLocal(ctx.env);
+    if (local) {
+      // Local snapshot slice: same match rule, institutions already carry their homepage.
+      for (const a of localAuthors(local, name)) {
+        if (!sameName(a.display_name, name)) continue;
+        const hit = a.institutions.find((i) => orgMatches(i.display_name, q)) ?? a.institutions.find((i) => urlOnDomain(i.homepage_url, q));
+        if (hit) return openalexFindings(a, hit, 'OpenAlex snapshot (local)');
+      }
+      return [];
+    }
     const auth = ctx.env.OPENALEX_API_KEY
       ? `&api_key=${encodeURIComponent(ctx.env.OPENALEX_API_KEY)}`
       : ctx.env.OPENALEX_MAILTO
@@ -139,17 +150,21 @@ export const openalexProvider: Provider = {
         hit = (ir.data?.results ?? []).find((i: any) => urlOnDomain(i.homepage_url, q));
       }
       if (!hit) continue;
-      const out: Finding[] = [];
-      const add = finder('openalex', out);
-      const ev = `OpenAlex author, institution ${hit.display_name}`;
-      add('company', hit.display_name, 0.7, ev);
-      add('orcid', orcidUrl(a.orcid), 0.85, ev);
-      add('profile', a.id, 0.85, ev);
-      return out;
+      return openalexFindings(a, hit, 'OpenAlex author');
     }
     return [];
   },
 };
+
+function openalexFindings(a: { id: string; orcid?: string | null }, inst: { display_name: string }, label: string): Finding[] {
+  const out: Finding[] = [];
+  const add = finder('openalex', out);
+  const ev = `${label}, institution ${inst.display_name}`;
+  add('company', inst.display_name, 0.7, ev);
+  add('orcid', orcidUrl(a.orcid), 0.85, ev);
+  add('profile', a.id, 0.85, ev);
+  return out;
+}
 
 // ---------------------------------------------------------------- ORCID
 

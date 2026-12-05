@@ -36,7 +36,7 @@ function fakeFetch(routes: Routes): typeof fetch & { urls: string[] } {
   return f;
 }
 
-async function run(p: Provider, q: PersonQuery, routes: Routes, env: Record<string, string> = {}): Promise<Finding[]> {
+async function run(p: Provider, q: PersonQuery, routes: Routes, env: Record<string, string> = { OPENRICH_LOCAL: 'off' }): Promise<Finding[]> {
   return p.run(normalizeQuery(q), { fetch: fakeFetch(routes), env, log: () => {}, store: null as any });
 }
 

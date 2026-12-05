@@ -48,6 +48,7 @@
     "build": "rm -rf dist && tsc -p tsconfig.build.json && chmod +x dist/cli.js",
     "test": "node --test test/*.test.ts",
     "typecheck": "tsc --noEmit",
+    "build:local": "local/build.sh",
     "prepublishOnly": "npm run typecheck && npm test && npm run build"
   },
   "devDependencies": {

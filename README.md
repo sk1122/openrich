@@ -346,6 +346,8 @@ Keyless servers work too: Parallel's web search MCP needs no token.
 | `ENRICH_FREE_BUDGET_MS` | 10000 | Total time for the free stage. |
 | `OPENRICH_HOME` | `~/.openrich` | Folder for keys (`.env`) and the cache. |
 | `ENRICH_DB` | `~/.openrich/db.sqlite` | Where the cache, quotas and learned patterns live. |
+| `OPENRICH_OPENALEX` | `~/.openrich/openalex.sqlite` | Local OpenAlex file (see [Local mode](#local-mode-optional)). |
+| `OPENRICH_LOCAL` | on | Set `off` to ignore the local file and call the API. |
 | `PARALLEL_KEYLESS` | on | Set `off` to skip Parallel's keyless search. |
 | `*_API_KEY` | none | Free-plan keys. See [`.env.example`](https://github.com/sk1122/openrich/blob/main/.env.example). |
 
@@ -363,6 +365,20 @@ Everything is stored in one local SQLite file (`node:sqlite`):
 A repeat lookup is answered from the `lookup` row without calling any source. Adding a key or changing the wanted fields runs a fresh lookup; `--fresh` forces one.
 
 The cache is never shared. A shared cache would turn this into a data broker.
+
+## Local mode (optional)
+
+Build a local copy of OpenAlex authors once, and the `openalex` source reads it instead of calling the API: about 1 ms per lookup, no network, no rate limit.
+
+Needs the [DuckDB](https://duckdb.org) CLI, for the build step only. openrich itself still has zero dependencies and reads the file with `node:sqlite`.
+
+```bash
+brew install duckdb
+npm run build:local -- --sample   # ~50 MB download, 17 MB test file (openalex-sample.sqlite)
+npm run build:local               # full build: ~20–25 GB read from S3, 1–3 GB file kept
+```
+
+DuckDB reads only the needed columns of the public [OpenAlex snapshot](https://docs.openalex.org/download-all-data/openalex-snapshot) (CC0) straight from S3, so the full snapshot is never stored. It keeps authors with at least 2 works and an institution (current, or active in the last 3 years): name, ORCID, works count, institutions and their homepages. Same matching rule as the API path. Re-run monthly for fresh data.
 
 ## Speed
 
@@ -385,7 +401,9 @@ src/
   providers/        one file per source group
     knowledge.ts research.ts devplatforms.ts social.ts registries.ts
     finders.ts verifiers.ts freetier.ts websearch.ts index.ts
+  local/            local OpenAlex reader
   util/             http, names, matching
+local/build.sh      builds the local OpenAlex file (DuckDB)
 test/               node:test, no network (mocked fetch)
 bench/              accuracy benchmark (Wikidata answer key)
 research/           the source review
@@ -394,7 +412,7 @@ research/           the source review
 ## Develop
 
 ```bash
-npm test             # 112 tests, no network
+npm test             # 115 tests, no network
 npm run typecheck    # tsc --noEmit
 node bench/build.ts   # answer key: 60 people with GitHub/X/LinkedIn curated on Wikidata (hashed)
 node bench/run.ts     # grade the free sources against it (Wikidata itself is switched off)
