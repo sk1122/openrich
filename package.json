@@ -26,7 +26,7 @@
   "license": "MIT",
   "type": "module",
   "bin": {
-    "openrich": "./dist/cli.js"
+    "openrich": "dist/cli.js"
   },
   "exports": {
     ".": {
