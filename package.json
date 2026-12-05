@@ -1,6 +1,6 @@
 {
   "name": "openrich",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Open-source, free-first people enrichment: 80 sources, free ones first, one waterfall router. CLI, HTTP API and MCP server.",
   "keywords": [
     "enrichment",
