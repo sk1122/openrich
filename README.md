@@ -409,13 +409,41 @@ bench/              accuracy benchmark (Wikidata answer key)
 research/           the source review
 ```
 
+## Benchmark
+
+Our own benchmark, not a third-party one: anyone can rerun it from [`bench/`](https://github.com/sk1122/openrich/tree/main/bench).
+The answers come from Wikidata (public, community-curated): 60 people whose GitHub, X or LinkedIn is recorded there.
+Wikidata, Wikipedia and Google KG are switched off during the run, since they hold the answers. No LLM is used.
+The sample leans towards researchers and open-source developers, and only 2 of the 60 have a public email, so email is not graded here.
+
+Run on 2026-12-05, any confidence:
+
+| Field | Free sources only | Free + free-tier waterfall | Precision (waterfall) |
+|---|---|---|---|
+| GitHub | 5 / 60 (8%) | **18 / 60 (30%)** | 95% |
+| X | 1 / 24 (4%) | **7 / 24 (29%)** | 100% |
+| LinkedIn | 19 / 30 (63%) | **22 / 30 (73%)** | 96% |
+| Time per lookup | 6.9 s | 19 s | |
+
+The waterfall used People Data Labs, Prospeo, Hunter, GetProspect and Enrow on their free plans, called only while a field was still missing.
+People Data Labs did most of the extra work (31 hits in 60 calls; 11 GitHub and 6 X accounts the free sources missed).
+At confidence ≥ 0.8, LinkedIn goes from 0 to 13: one web-search match is capped at 0.7, and a second source agreeing lifts it.
+
+```bash
+node bench/run.ts                          # free sources only, costs nothing
+node bench/run.ts --with pdl,hunter,enrow  # then the waterfall with these keys (uses their credits)
+node bench/run.ts --only pdl               # one source alone
+```
+
+Each person prints a progress line with the paid sources called; the end shows calls, hits and errors per paid source.
+
 ## Develop
 
 ```bash
 npm test             # 115 tests, no network
 npm run typecheck    # tsc --noEmit
 node bench/build.ts   # answer key: 60 people with GitHub/X/LinkedIn curated on Wikidata (hashed)
-node bench/run.ts     # grade the free sources against it (Wikidata itself is switched off)
+node bench/run.ts     # grade against it (see Benchmark)
 ```
 
 The benchmark uses no LLM. A run where sources hit rate limits is reported as invalid instead of scored.
