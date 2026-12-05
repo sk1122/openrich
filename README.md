@@ -11,7 +11,7 @@
 
 <p align="center">
   <img alt="sources" src="https://img.shields.io/badge/sources-80-2f7d4f">
-  <img alt="free" src="https://img.shields.io/badge/no--key%20sources-41-3c9a5f">
+  <img alt="free" src="https://img.shields.io/badge/no--setup%20sources-38-3c9a5f">
   <img alt="deps" src="https://img.shields.io/badge/runtime%20deps-0-5aa870">
   <img alt="node" src="https://img.shields.io/badge/node-%E2%89%A522.13-6fb37f">
   <a href="https://www.npmjs.com/package/openrich"><img alt="npm" src="https://img.shields.io/npm/v/openrich?color=2f7d4f"></a>
